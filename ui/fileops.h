@@ -107,7 +107,7 @@ static int fo_root_of(const char *c) {   /* indice dell'area scrivibile che cont
  * si copia in fo_backup_base/<data-ora>/ (se non c'e' posto o non riesce, non si scrive niente). */
 static char fo_boot_root[PATH_MAX] = "";
 static int fo_boot_rw = 0;
-static char fo_backup_base[PATH_MAX] = "/mnt/SDCARD/.userdata/r36s/files-boot-backup";
+static char fo_backup_base[PATH_MAX] = "";   /* lo da files_ui.c: FILES_BACKUP, o USERDATA_PATH/files-boot-backup (la cartella dati della console, la da' ZyperOS); vuoto = niente copia = non si scrive */
 static void fo_set_boot(const char *path) {
     char r[PATH_MAX];
     if (!path || !*path) { fo_boot_root[0] = 0; return; }
@@ -207,6 +207,7 @@ static int fo_boot_backup(fo_ctx *c, const char *path) {
     if (!c->stamp[0]) { time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm); strftime(c->stamp, sizeof c->stamp, "%Y%m%d-%H%M%S", &tm); }
     long long bytes = 0, cnt = 0;
     if (fo_measure(path, &bytes, &cnt, 0) != 0) return fo_fail(c, FO_BACKUP, errno, path);
+    if (!fo_backup_base[0]) return fo_fail(c, FO_BACKUP, ENOENT, path);   /* nessuna cartella per la copia: non si scrive niente */
     char dir[PATH_MAX], dst[PATH_MAX];
     if (snprintf(dir, sizeof dir, "%s/%s", fo_backup_base, c->stamp) >= (int)sizeof dir) return fo_fail(c, FO_BACKUP, ENAMETOOLONG, path);
     fo_mkpath(dir);

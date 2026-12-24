@@ -30,12 +30,16 @@
 #include "anim.h"
 #include <sys/wait.h>
 
-#define W 640
+#define W 640   /* la scena e' disegnata su un riquadro 4:3 di 640x480... */
 #define H 480
+static int cv_w = W, cv_h = H, cv_ox = 0, cv_oy = 0;   /* ...messo al centro di una tela che ha la FORMA dello schermo vero (letta dal sistema, vedi canvas_setup) */
+static int BH = H;   /* altezza del riquadro in uso: H, o tutta la tela quando la lista si allunga */
+static SDL_Rect cv_box = {0, 0, W, H}, cv_box_c = {0, 0, W, H}, cv_box_t = {0, 0, W, H};   /* centrato 4:3 / alto quanto la tela (lista) */
 #define ZU(n) ((int)((n) * 0.625f + 0.5f))   /* la tela di ZyperOS e' 1024x768: 640x480 = 0,625 px per unita' */
 #define RGB(r, g, b) ((SDL_Color){(r), (g), (b), 255})
 #define ZHEX(v) RGB((v) >> 16, ((v) >> 8) & 255, (v) & 255)
-#define ZROWS 6
+static int zrows = 6;   /* 6 righe sul 4:3; di piu' se lo schermo e' piu' alto (vedi canvas_setup) */
+#define ZROWS zrows
 #define ZROW_H ZU(72)
 #define VERSION_DEFAULT "1.0.0"
 
@@ -423,7 +427,7 @@ static void zpanel(const char *title, const char *right) {
     fill(px + pad, py + head_h, pw - 2 * pad, 2, Z_LINE);
     zp_rule = py + co + ZROWS * ZROW_H;
     zp_x = px; zp_w = pw; zp_pad = pad; zp_y0 = py + co;
-    zp_cy = 450;   /* centro della legenda: 720 u = 450 px, sotto il pannello */
+    zp_cy = BH - 30;   /* centro della legenda: 720 u = 450 px su 480, sotto il pannello */
 }
 
 /* sfondo scurito + riquadro (menu, domande, messaggi) */
@@ -431,8 +435,10 @@ static void zy_popup(const char *title, int w, int h, int y) {
     int x = (W - w) / 2, rad = ZU(28), fr = ZU(3);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, z_dark ? 120 : 71);
-    SDL_Rect all = {0, 0, W, H};
+    SDL_RenderSetViewport(ren, NULL);   /* lo scurimento copre tutta la tela, non solo il riquadro */
+    SDL_Rect all = {0, 0, cv_w, cv_h};
     SDL_RenderFillRect(ren, &all);
+    SDL_RenderSetViewport(ren, &cv_box);
     for (int k = 3; k >= 1; k--) zrr(x - k, y + 2 + k, w + 2 * k, h, rad + k, RGB(0, 0, 0), z_dark ? 30 : 12);
     zrr(x, y, w, h, rad, Z_LINE, 255);
     zrr(x + fr, y + fr, w - 2 * fr, h - 2 * fr, rad - fr, Z_PANEL, 255);
@@ -1013,9 +1019,9 @@ static void draw_list(int legend) {
         if (b_since && now - b_since >= FILES_EXIT_BAR_MS) {
             int pct = (int)(now - b_since - FILES_EXIT_BAR_MS) * 100 / (FILES_EXIT_HOLD_MS - FILES_EXIT_BAR_MS);
             if (pct > 100) pct = 100;
-            zrr(W / 2 - 270, 442, 540, 16, 8, Z_BADGE, 255);
-            zrr(W / 2 - 270, 442, 16 + (540 - 16) * pct / 100, 16, 8, Z_INK, 255);
-        } else if (hint_until && now < hint_until) ztext(zf_meta, L(S_HINT_HOLD), W / 2, 450, Z_SOFT, 1);
+            zrr(W / 2 - 270, BH - 38, 540, 16, 8, Z_BADGE, 255);
+            zrr(W / 2 - 270, BH - 38, 16 + (540 - 16) * pct / 100, 16, 8, Z_INK, 255);
+        } else if (hint_until && now < hint_until) ztext(zf_meta, L(S_HINT_HOLD), W / 2, BH - 30, Z_SOFT, 1);
         else {
             if (nent && ents[sel].type == 4 && vols[ents[sel].vol].kind == 1) {   /* sulla SD 2: anche X Espelli */
                 const char *k4[4] = {"A", "X", "B", "Start"}, *l4[4] = {L(S_K_OPEN), L(S_M_EJECT), L(S_K_HOLD), L(S_K_SETTINGS)};
@@ -1034,9 +1040,9 @@ static void draw_list(int legend) {
         } else if (combo_t0 && now - combo_t0 >= BL_BAR_AFTER_MS) {   /* barra di sblocco, in rosso */
             int pct = (int)(now - combo_t0 - BL_BAR_AFTER_MS) * 100 / (BL_HOLD_MS - BL_BAR_AFTER_MS);
             if (pct > 100) pct = 100;
-            zrr(W / 2 - 270, 442, 540, 16, 8, Z_BADGE, 255);
-            zrr(W / 2 - 270, 442, 16 + (540 - 16) * pct / 100, 16, 8, Z_WARN, 255);
-        } else if (hint_unlock_until && now < hint_unlock_until) ztext(zf_meta, L(S_HINT_UNLOCK), W / 2, 450, Z_WARN, 1);
+            zrr(W / 2 - 270, BH - 38, 540, 16, 8, Z_BADGE, 255);
+            zrr(W / 2 - 270, BH - 38, 16 + (540 - 16) * pct / 100, 16, 8, Z_WARN, 255);
+        } else if (hint_unlock_until && now < hint_unlock_until) ztext(zf_meta, L(S_HINT_UNLOCK), W / 2, BH - 30, Z_WARN, 1);
         else {
             const char *k[4] = {"A", "B", "X", "L2+R2+Y"}, *l[4] = {L(S_K_OPEN), L(S_K_BACK), L(S_K_ACTIONS), L(S_K_UNLOCK)};
             zlegend(zp_cy, k, l, 4);
@@ -1145,7 +1151,7 @@ static void draw_menu(void) {
     if (menu_sel < menu_top) menu_top = menu_sel;
     if (menu_sel >= menu_top + vis) menu_top = menu_sel - vis + 1;
     if (menu_top < 0 || menu_top > rows - vis) menu_top = menu_top < 0 ? 0 : rows - vis;
-    int h = 84 + vis * 38 + 22, x = (W - w) / 2, y = (H - h) / 2;
+    int h = 84 + vis * 38 + 22, x = (W - w) / 2, y = (BH - h) / 2;
     zy_popup(L(S_M_TITLE), w, h, y);
     if (menu_top > 0) zarrow(y + 72, 1);
     if (menu_top + vis < rows) zarrow(y + h - 14, 0);
@@ -1162,7 +1168,7 @@ static void draw_menu(void) {
 }
 
 static void draw_confirm(void) {
-    int h = cf_danger || strlen(cf_text) > 56 ? 262 : 220, y = (H - h) / 2, x = (W - 480) / 2 + 26, bw = (480 - 52 - 14) / 2, bh = 42, by = y + h - bh - 26;
+    int h = cf_danger || strlen(cf_text) > 56 ? 262 : 220, y = (BH - h) / 2, x = (W - 480) / 2 + 26, bw = (480 - 52 - 14) / 2, bh = 42, by = y + h - bh - 26;
     pop_danger = cf_danger;
     zy_popup(cf_title, 480, h, y);
     pop_danger = 0;
@@ -1181,7 +1187,7 @@ static void draw_confirm(void) {
 
 static void draw_msg(void) {
     int lines_h = 24;
-    int h = msg_warn ? 190 : 120, y = (H - h) / 2;
+    int h = msg_warn ? 190 : 120, y = (BH - h) / 2;
     zy_popup(NULL, 480, h, y);
     char mt[200]; snprintf(mt, sizeof mt, "%s", msg_title); fit(zf_head, mt, 440);   /* un titolo lungo non esce dal riquadro */
     ztext(zf_head, mt, W / 2, y + 40, msg_warn ? Z_WARN : Z_TEXT, 1);
@@ -1266,6 +1272,10 @@ static void draw_settings(void) {
 
 static void draw_screen(void) {
     anim_moving = 0;
+    int tall = (mode == MD_LIST || mode == MD_MENU || mode == MD_CONFIRM) && cv_h > H;   /* la lista usa tutta l'altezza: piu' righe */
+    cv_box = tall ? cv_box_t : cv_box_c; BH = cv_box.h;
+    zrows = 6 + (BH - H) / ZROW_H;
+    SDL_RenderSetViewport(ren, &cv_box);
     if (mode == MD_VIEW) draw_view();
     else if (mode == MD_IMG) draw_img();
     else if (mode == MD_KBD) draw_kbd();
@@ -2313,7 +2323,9 @@ int main(int argc, char **argv) {
     else if (!root && mount_find("/mnt/SDCARD2", 1, NULL, 0, NULL, 0)) fo_add_root("/mnt/SDCARD2");   /* SD 2 solo se e' montata */
     scan_volumes();
     bl.do_remount = boot_remount;
-    { const char *bk = getenv("FILES_BACKUP"); if (bk && *bk) snprintf(fo_backup_base, sizeof fo_backup_base, "%s", bk); }
+    { const char *bk = getenv("FILES_BACKUP"), *ud = getenv("USERDATA_PATH");
+      if (bk && *bk) snprintf(fo_backup_base, sizeof fo_backup_base, "%s", bk);
+      else if (ud && *ud) snprintf(fo_backup_base, sizeof fo_backup_base, "%s/files-boot-backup", ud); }   /* la cartella dati di questa console, la da' ZyperOS */
     const char *start = getenv("FILES_START");
     snprintf(cwd, sizeof cwd, "%s", start && *start ? start : "");   /* si parte dalla radice virtuale */
     for (int i = 0; i < nvols && cwd[0]; i++) if (vols[i].kind < 2 && fo_under(cwd, vols[i].path)) cur_vol = i;
@@ -2331,7 +2343,8 @@ int main(int argc, char **argv) {
     IMG_Init(IMG_INIT_JPG | IMG_INIT_PNG);
     SDL_Window *win = NULL;
     if (shot) {   /* prova senza schermo: renderer software su una superficie */
-        shot_surf = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+        int shw = W, shh = H; { const char *pn = getenv("FILES_PANEL"); if (pn) sscanf(pn, "%dx%d", &shw, &shh); }
+        shot_surf = SDL_CreateRGBSurfaceWithFormat(0, shw, shh, 32, SDL_PIXELFORMAT_ARGB8888);
         ren = shot_surf ? SDL_CreateSoftwareRenderer(shot_surf) : NULL;
         if (!ren) return 3;
     } else {
@@ -2345,7 +2358,17 @@ int main(int argc, char **argv) {
         if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
         if (!ren) return 3;
     }
-    SDL_RenderSetLogicalSize(ren, W, H);
+    {   /* la risoluzione si legge dal sistema, mai presupposta: la tela segue la forma dello schermo (16:9 piu' larga, quadrato piu' alta), il riquadro 4:3 sta al centro */
+        int sw = W, sh = H;
+        const char *pn = getenv("FILES_PANEL");
+        if (pn && sscanf(pn, "%dx%d", &sw, &sh) == 2 && sw > 0 && sh > 0) { /* prove: dimensione finta */ }
+        else if (SDL_GetRendererOutputSize(ren, &sw, &sh) != 0 || sw < 1 || sh < 1) { sw = W; sh = H; }
+        if ((long)sw * H >= (long)sh * W) { cv_h = H; cv_w = (int)((long)H * sw / sh); if (cv_w < W) cv_w = W; }
+        else { cv_w = W; cv_h = (int)((long)W * sh / sw); if (cv_h < H) cv_h = H; }
+        cv_ox = (cv_w - W) / 2; cv_oy = (cv_h - H) / 2; cv_box_c = (SDL_Rect){cv_ox, cv_oy, W, H}; cv_box_t = (SDL_Rect){cv_ox, 0, W, cv_h}; cv_box = cv_box_c;
+        fprintf(stderr, "schermo %dx%d, tela %dx%d\n", sw, sh, cv_w, cv_h);
+        SDL_RenderSetLogicalSize(ren, cv_w, cv_h);
+    }
     SDL_ShowCursor(SDL_DISABLE);
     if (!open_fonts()) { fprintf(stderr, "font non trovato (FILES_FONTS o FILES_FONT)\n"); return 3; }
     apply_theme();
